@@ -3,7 +3,9 @@ module.exports = {
     collect: {
       url: ["http://localhost:3000"],
       startServerCommand: "npm run preview",
-      startServerReadyPattern: "Local:",
+      // Astro's Node preview logs "Server listening on http://localhost:3000",
+      // not the older "Local:" line. LHCI waits on this pattern before auditing.
+      startServerReadyPattern: "Server listening",
       startServerReadyTimeout: 30000,
     },
     assert: {

@@ -9,7 +9,10 @@ on:
 jobs:
   comprehensive-test:
     name: Comprehensive Testing
-    runs-on: ubuntu-latest
+    # Playwright 1.54 ships browser builds for ubuntu-24.04 only. ubuntu-latest
+    # is 26.04, and `playwright install` fails there with
+    # "Playwright does not support chromium on ubuntu26.04-x64".
+    runs-on: ubuntu-24.04
     strategy:
       matrix:
         node-version: ["22.18.0", "22.x", "20.x"]
@@ -37,13 +40,9 @@ jobs:
       - name: Install Playwright browsers
         run: npx playwright install --with-deps
 
-      - name: Start application
-        run: |
-          npm run preview &
-          sleep 10
-        env:
-          NODE_ENV: test
-
+      # Playwright's own webServer starts `npm run dev` and waits for
+      # https://localhost:3000. A preview server already bound to :3000
+      # makes that wait time out.
       - name: Run E2E tests on ${{ matrix.browser }}
         run: npx playwright test --project=${{ matrix.browser }}
         env:
@@ -79,17 +78,24 @@ jobs:
       - name: Build application
         run: npm run build
 
-      - name: Start application
-        run: |
-          npm run preview &
-          sleep 10
-
+      # lighthouserc starts the preview server itself. Starting another
+      # preview here binds :3000 and autorun exits with EADDRINUSE.
+      # Mock mode lets the audit run without Supabase credentials; the
+      # nightly job has none, and the server throws on the first request
+      # when they are missing.
       - name: Run Lighthouse CI
+        # 0.12 bundles Lighthouse 10 / axe-core 4.6, which throws on Tailwind 4's
+        # oklch() colors and leaves the accessibility score empty, so the
+        # minScore assertion fails. 0.15.1 (Lighthouse 12 / axe-core 4.10)
+        # understands oklch and still runs on the Node 22.18 in .nvmrc.
+        # 0.16+ requires Node >= 22.19.
         run: |
-          npm install -g @lhci/cli@0.12.x
+          npm install -g @lhci/cli@0.15.1
           lhci autorun
         env:
           LHCI_GITHUB_APP_TOKEN: ${{ secrets.LHCI_GITHUB_APP_TOKEN }}
+          USE_MOCK_DB: "true"
+          PUBLIC_USE_MOCK_DB: "true"
 
   security-scan:
     name: Security Scanning
